@@ -35,7 +35,11 @@ process_compartment() {
             "memory_gb": "in-memory-area-in-gbs",
             "memory_percent": "in-memory-percentage"
         }' \
-        --output json | jq -r --arg env "$environment" '.[] | . as $row | 
+        --output json | jq -r --arg env "$environment" '
+        # @csv rejects arrays and objects (for example an empty available-upgrade-versions list
+        # or a backup-config object), so flatten them to plain text first
+        def flat: if type == "array" then map(tostring) | join(";") elif type == "object" then tojson else . end;
+        .[] | . as $row | 
         # Calculate TB from GB with 3 decimal places
         ($row."used_storage_gb" // 0 | . / 1024 | tostring | if contains(".") then . else . + ".000" end) as $used_tb |
         # Ensure storage_tb has 3 decimal places
@@ -60,7 +64,7 @@ process_compartment() {
             .compute_count,
             .memory_gb,
             .memory_percent
-        ] | @csv' >> "$output_file"
+        ] | map(flat) | @csv' >> "$output_file"
 }
 
 # Check if compartments file is provided
